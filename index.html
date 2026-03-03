@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>世界时钟</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --bg-secondary: #12121a;
+      --fg: #f0f0f5;
+      --muted: #6b6b80;
+      --card: #1a1a24;
+      --border: #2a2a3a;
+      --accent: #6366f1;
+      --danger: #ef4444;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Space Grotesk', sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .bg-pattern {
+      position: fixed;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at 50% 50%, var(--bg-secondary) 0%, transparent 50%),
+        radial-gradient(circle at 80% 20%, rgba(99, 102, 241, 0.05) 0%, transparent 30%),
+        radial-gradient(circle at 20% 80%, rgba(236, 72, 153, 0.03) 0%, transparent 30%);
+      pointer-events: none;
+    }
+
+    .grid-overlay {
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+      background-size: 50px 50px;
+      pointer-events: none;
+    }
+
+    /* Fixed Add Button */
+    .add-btn-fixed {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 50;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .add-btn-fixed:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+      transform: scale(1.05);
+      box-shadow: 0 4px 25px rgba(99, 102, 241, 0.4);
+    }
+
+    .add-btn-fixed:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .add-btn-fixed svg {
+      transition: transform 0.3s ease;
+    }
+
+    .add-btn-fixed:hover svg {
+      transform: rotate(90deg);
+    }
+
+    .clock-wrapper {
+      position: relative;
+      width: min(360px, 75vw);
+      height: min(360px, 75vw);
+    }
+
+    .clock-glow {
+      position: absolute;
+      inset: -20px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.08) 0%, transparent 70%);
+      filter: blur(40px);
+      animation: pulse 4s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 0.5;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.8;
+        transform: scale(1.05);
+      }
+    }
+
+    #clockCanvas {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    .time-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 28px;
+      transition: all 0.3s ease;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .time-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .time-card:hover::before,
+    .time-card.active::before {
+      opacity: 0.1;
+    }
+
+    .time-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--muted);
+    }
+
+    .time-card.active {
+      transform: translateY(-2px);
+    }
+
+    .color-indicator {
+      width: 6px;
+      height: 28px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .country-name {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .timezone-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .digital-time {
+      font-size: 1.875rem;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      transition: color 0.3s ease;
+    }
+
+    .delete-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      opacity: 0;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .time-card:hover .delete-btn {
+      opacity: 1;
+    }
+
+    .delete-btn:hover {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--danger);
+    }
+
+    .delete-btn:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--danger);
+      outline-offset: 2px;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.3s ease;
+    }
+
+    .modal-overlay.open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.95);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px;
+      z-index: 1001;
+      width: min(420px, 90vw);
+      max-height: 80vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.3s ease;
+    }
+
+    .modal.open {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .modal-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-close:hover {
+      background: var(--border);
+      color: var(--fg);
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 12px 16px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--fg);
+      font-size: 0.9375rem;
+      margin-bottom: 16px;
+      transition: border-color 0.2s ease;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .search-input::placeholder {
+      color: var(--muted);
+    }
+
+    .timezone-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      flex: 1;
+      padding-right: 8px;
+    }
+
+    .timezone-list::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .timezone-list::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .timezone-list::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 3px;
+    }
+
+    .timezone-item {
+      padding: 14px 16px;
+      background: var(--bg);
+      border: 1px solid transparent;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .timezone-item:hover {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.08);
+    }
+
+    .timezone-item.added {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    .timezone-item-name {
+      font-weight: 500;
+    }
+
+    .timezone-item-offset {
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+    }
+
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-in {
+      animation: fadeSlideUp 0.5s ease forwards;
+      opacity: 0;
+    }
+
+    .delay-1 {
+      animation-delay: 0.1s;
+    }
+
+    .delay-2 {
+      animation-delay: 0.2s;
+    }
+
+    .delay-3 {
+      animation-delay: 0.3s;
+    }
+
+    .tooltip {
+      position: absolute;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      z-index: 100;
+      white-space: nowrap;
+    }
+
+    .tooltip.visible {
+      opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    .time-card:focus-visible {
+      outline: 2px solid var(--fg);
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 640px) {
+      .time-card {
+        padding: 16px 20px;
+      }
+
+      .digital-time {
+        font-size: 1.5rem;
+      }
+
+      .modal {
+        padding: 20px;
+      }
+
+      .add-btn-fixed {
+        top: 12px;
+        right: 12px;
+        width: 42px;
+        height: 42px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="bg-pattern"></div>
+  <div class="grid-overlay"></div>
+
+  <!-- Fixed Add Button -->
+  <button id="addTimezoneBtn" class="add-btn-fixed" aria-label="添加时区">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <line x1="5" y1="12" x2="19" y2="12"></line>
+    </svg>
+  </button>
+
+  <main class="relative min-h-screen flex flex-col items-center justify-center px-4 py-8 gap-8">
+    <header class="text-center animate-in">
+      <h1 class="text-2xl md:text-3xl font-bold tracking-tight mb-1">世界时钟</h1>
+      <p class="text-[var(--muted)] text-sm">多时区 · 实时同步</p>
+    </header>
+
+    <div class="clock-wrapper animate-in delay-1">
+      <div class="clock-glow"></div>
+      <canvas id="clockCanvas"></canvas>
+      <div id="tooltip" class="tooltip"></div>
+    </div>
+
+    <div id="timeCardsContainer" class="w-full max-w-2xl flex flex-col gap-3 animate-in delay-2">
+      <!-- Time cards will be rendered here -->
+    </div>
+
+    <p class="text-[var(--muted)] text-xs animate-in delay-3">
+      点击时区卡片或悬停时钟查看详情
+    </p>
+  </main>
+
+  <!-- Modal -->
+  <div id="modalOverlay" class="modal-overlay" aria-hidden="true"></div>
+  <div id="modal" class="modal" role="dialog" aria-labelledby="modalTitle">
+    <div class="modal-header">
+      <h2 id="modalTitle" class="modal-title">添加时区</h2>
+      <button class="modal-close" id="modalClose" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <input type="text" class="search-input" id="searchInput" placeholder="搜索城市或国家..." aria-label="搜索时区">
+    <div class="timezone-list" id="timezoneList">
+      <!-- Timezone items will be rendered here -->
+    </div>
+  </div>
+
+  <script>
+    // ============ Color Palette ============
+    const COLORS = [
+      { hex: '#ff6b6b', rgba: 'rgba(255, 107, 107, 0.8)', glow: 'rgba(255, 107, 107, 0.3)' },
+      { hex: '#4ecdc4', rgba: 'rgba(78, 205, 196, 0.8)', glow: 'rgba(78, 205, 196, 0.3)' },
+      { hex: '#ffd93d', rgba: 'rgba(255, 217, 61, 0.8)', glow: 'rgba(255, 217, 61, 0.3)' },
+      { hex: '#a78bfa', rgba: 'rgba(167, 139, 250, 0.8)', glow: 'rgba(167, 139, 250, 0.3)' },
+      { hex: '#f472b6', rgba: 'rgba(244, 114, 182, 0.8)', glow: 'rgba(244, 114, 182, 0.3)' },
+      { hex: '#22d3ee', rgba: 'rgba(34, 211, 238, 0.8)', glow: 'rgba(34, 211, 238, 0.3)' },
+      { hex: '#a3e635', rgba: 'rgba(163, 230, 53, 0.8)', glow: 'rgba(163, 230, 53, 0.3)' },
+      { hex: '#fb923c', rgba: 'rgba(251, 146, 60, 0.8)', glow: 'rgba(251, 146, 60, 0.3)' },
+    ];
+
+    // ============ Available Timezones ============
+    const AVAILABLE_TIMEZONES = [
+      { id: 'china', name: '中国', city: '北京', offset: 8, label: 'UTC+8' },
+      { id: 'usa-east', name: '美国 (东部)', city: '纽约', offset: -5, label: 'UTC-5' },
+      { id: 'usa-pacific', name: '美国 (太平洋)', city: '洛杉矶', offset: -8, label: 'UTC-8' },
+      { id: 'usa-central', name: '美国 (中部)', city: '芝加哥', offset: -6, label: 'UTC-6' },
+      { id: 'uk', name: '英国', city: '伦敦', offset: 0, label: 'UTC+0' },
+      { id: 'japan', name: '日本', city: '东京', offset: 9, label: 'UTC+9' },
+      { id: 'korea', name: '韩国', city: '首尔', offset: 9, label: 'UTC+9' },
+      { id: 'singapore', name: '新加坡', city: '新加坡', offset: 8, label: 'UTC+8' },
+      { id: 'australia-sydney', name: '澳大利亚', city: '悉尼', offset: 11, label: 'UTC+11' },
+      { id: 'germany', name: '德国', city: '柏林', offset: 1, label: 'UTC+1' },
+      { id: 'france', name: '法国', city: '巴黎', offset: 1, label: 'UTC+1' },
+      { id: 'india', name: '印度', city: '新德里', offset: 5.5, label: 'UTC+5:30' },
+      { id: 'russia-moscow', name: '俄罗斯', city: '莫斯科', offset: 3, label: 'UTC+3' },
+      { id: 'brazil', name: '巴西', city: '圣保罗', offset: -3, label: 'UTC-3' },
+      { id: 'canada-toronto', name: '加拿大', city: '多伦多', offset: -5, label: 'UTC-5' },
+      { id: 'dubai', name: '阿联酋', city: '迪拜', offset: 4, label: 'UTC+4' },
+      { id: 'thailand', name: '泰国', city: '曼谷', offset: 7, label: 'UTC+7' },
+      { id: 'indonesia', name: '印度尼西亚', city: '雅加达', offset: 7, label: 'UTC+7' },
+    ];
+
+    // ============ State ============
+    let activeCountries = ['china', 'usa-east', 'uk'];
+    let activeCountry = null;
+    let hoveredCountry = null;
+    let colorIndex = 0;
+
+    let canvas = null;
+    let ctx = null;
+    let centerX = 0;
+    let centerY = 0;
+    let radius = 0;
+    let dpr = 1;
+    let tooltip = null;
+    let modal = null;
+    let modalOverlay = null;
+    let searchInput = null;
+    let timezoneList = null;
+    let addBtn = null;
+
+    // ============ Initialize ============
+    function init() {
+      canvas = document.getElementById('clockCanvas');
+      ctx = canvas.getContext('2d');
+      tooltip = document.getElementById('tooltip');
+      modal = document.getElementById('modal');
+      modalOverlay = document.getElementById('modalOverlay');
+      searchInput = document.getElementById('searchInput');
+      timezoneList = document.getElementById('timezoneList');
+      addBtn = document.getElementById('addTimezoneBtn');
+
+      setupCanvas();
+      setupEventListeners();
+      renderTimeCards();
+      renderTimezoneList();
+      animate();
+    }
+
+    function getColorForCountry(index) {
+      return COLORS[index % COLORS.length];
+    }
+
+    function getCountryData(countryId) {
+      const tz = AVAILABLE_TIMEZONES.find(t => t.id === countryId);
+      if (!tz) return null;
+      const idx = activeCountries.indexOf(countryId);
+      const color = getColorForCountry(idx >= 0 ? idx : 0);
+      return {
+        ...tz,
+        color: color.hex,
+        colorRgba: color.rgba,
+        glowColor: color.glow
+      };
+    }
+
+    function setupCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const size = Math.min(rect.width, rect.height);
+
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      ctx.scale(dpr, dpr);
+
+      centerX = size / 2;
+      centerY = size / 2;
+      radius = Math.max(10, size / 2 - 20);
+    }
+
+    // ============ Event Listeners ============
+    function setupEventListeners() {
+      let resizeTimeout;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(() => {
+          setupCanvas();
+          draw();
+        }, 100);
+      });
+
+      // Add button
+      addBtn.addEventListener('click', openModal);
+
+      // Modal
+      document.getElementById('modalClose').addEventListener('click', closeModal);
+      modalOverlay.addEventListener('click', closeModal);
+      searchInput.addEventListener('input', handleSearch);
+
+      // Keyboard
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modal.classList.contains('open')) {
+          closeModal();
+        }
+      });
+
+      // Canvas hover
+      canvas.addEventListener('mousemove', handleCanvasHover);
+      canvas.addEventListener('mouseleave', () => {
+        hoveredCountry = null;
+        tooltip.classList.remove('visible');
+        draw();
+      });
+    }
+
+    function handleSearch(e) {
+      const query = e.target.value.toLowerCase();
+      renderTimezoneList(query);
+    }
+
+    function openModal() {
+      modal.classList.add('open');
+      modalOverlay.classList.add('open');
+      modalOverlay.setAttribute('aria-hidden', 'false');
+      searchInput.value = '';
+      renderTimezoneList();
+      searchInput.focus();
+    }
+
+    function closeModal() {
+      modal.classList.remove('open');
+      modalOverlay.classList.remove('open');
+      modalOverlay.setAttribute('aria-hidden', 'true');
+    }
+
+    function addCountry(countryId) {
+      if (activeCountries.includes(countryId)) return;
+      activeCountries.push(countryId);
+      renderTimeCards();
+      renderTimezoneList();
+      draw();
+    }
+
+    function removeCountry(countryId) {
+      const idx = activeCountries.indexOf(countryId);
+      if (idx === -1) return;
+
+      activeCountries.splice(idx, 1);
+
+      if (activeCountry === countryId) {
+        activeCountry = null;
+      }
+
+      renderTimeCards();
+      renderTimezoneList();
+      draw();
+    }
+
+    // ============ Render Functions ============
+    function renderTimeCards() {
+      const container = document.getElementById('timeCardsContainer');
+      container.innerHTML = '';
+
+      activeCountries.forEach((countryId, index) => {
+        const country = getCountryData(countryId);
+        if (!country) return;
+
+        const card = document.createElement('div');
+        card.className = 'time-card';
+        card.dataset.country = countryId;
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', `${country.name}时区`);
+        card.style.setProperty('--card-color', country.color);
+        card.style.setProperty('--card-glow', country.glowColor);
+
+        if (activeCountry === countryId) card.classList.add('active');
+
+        card.innerHTML = `
+          <button class="delete-btn" data-delete="${countryId}" aria-label="删除${country.name}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+          <div class="flex items-center gap-4">
+            <div class="color-indicator" style="background: ${country.color}; box-shadow: 0 0 12px ${country.glowColor};"></div>
+            <div class="flex-1 flex items-center justify-between">
+              <div>
+                <div class="country-name">${country.name}</div>
+                <div class="timezone-label">${country.label} · ${country.city}时间</div>
+              </div>
+              <div class="flex items-baseline">
+                <span class="digital-time mono" id="time-${countryId}">--:--:--</span>
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Style the card::before
+        const style = document.createElement('style');
+        style.textContent = `
+          .time-card[data-country="${countryId}"]::before {
+            background: linear-gradient(135deg, ${country.glowColor}, transparent);
+          }
+          .time-card[data-country="${countryId}"].active {
+            border-color: ${country.color};
+          }
+        `;
+        document.head.appendChild(style);
+
+        // Events
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.delete-btn')) return;
+          handleCardClick(countryId);
+        });
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleCardClick(countryId);
+          }
+        });
+        card.addEventListener('mouseenter', () => {
+          hoveredCountry = countryId;
+          draw();
+        });
+        card.addEventListener('mouseleave', () => {
+          hoveredCountry = null;
+          draw();
+        });
+
+        const deleteBtn = card.querySelector('.delete-btn');
+        deleteBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeCountry(countryId);
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    function renderTimezoneList(query = '') {
+      const filtered = AVAILABLE_TIMEZONES.filter(tz => {
+        if (activeCountries.includes(tz.id)) return false;
+        if (!query) return true;
+        return tz.name.toLowerCase().includes(query) ||
+          tz.city.toLowerCase().includes(query) ||
+          tz.label.toLowerCase().includes(query);
+      });
+
+      if (filtered.length === 0) {
+        timezoneList.innerHTML = `
+          <div class="empty-state">
+            ${query ? '未找到匹配的时区' : '所有时区已添加'}
+          </div>
+        `;
+        return;
+      }
+
+      timezoneList.innerHTML = filtered.map(tz => `
+        <button class="timezone-item" data-timezone="${tz.id}">
+          <div>
+            <div class="timezone-item-name">${tz.name}</div>
+            <div class="timezone-item-offset">${tz.city} · ${tz.label}</div>
+          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--muted)">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+      `).join('');
+
+      timezoneList.querySelectorAll('.timezone-item').forEach(item => {
+        item.addEventListener('click', () => {
+          addCountry(item.dataset.timezone);
+          if (activeCountries.length >= AVAILABLE_TIMEZONES.length) {
+            closeModal();
+          }
+        });
+      });
+    }
+
+    function handleCardClick(countryId) {
+      document.querySelectorAll('.time-card').forEach(c => c.classList.remove('active'));
+
+      if (activeCountry === countryId) {
+        activeCountry = null;
+      } else {
+        activeCountry = countryId;
+        const card = document.querySelector(`.time-card[data-country="${countryId}"]`);
+        if (card) card.classList.add('active');
+      }
+
+      draw();
+      updateDigitalTimes();
+    }
+
+    // ============ Time Utilities ============
+    function getTimeForOffset(date, offset) {
+      const utc = date.getTime() + date.getTimezoneOffset() * 60000;
+      const targetTime = new Date(utc + offset * 3600000);
+      return {
+        hours: targetTime.getHours(),
+        minutes: targetTime.getMinutes(),
+        seconds: targetTime.getSeconds()
+      };
+    }
+
+    function formatTime(time) {
+      return [time.hours, time.minutes, time.seconds]
+        .map(n => n.toString().padStart(2, '0'))
+        .join(':');
+    }
+
+    // ============ Drawing ============
+    function draw() {
+      const size = canvas.width / dpr;
+      ctx.clearRect(0, 0, size, size);
+
+      drawClockFace();
+      drawHourMarkers();
+      drawHands();
+      drawCenter();
+    }
+
+    function drawClockFace() {
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = '#2a2a3a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const gradient = ctx.createRadialGradient(
+        centerX, centerY, 0,
+        centerX, centerY, radius
+      );
+      gradient.addColorStop(0, 'rgba(26, 26, 36, 0.9)');
+      gradient.addColorStop(1, 'rgba(10, 10, 15, 0.95)');
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius - 2, 0, Math.PI * 2);
+      ctx.fillStyle = gradient;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius * 0.85, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    function drawHourMarkers() {
+      for (let i = 0; i < 12; i++) {
+        const angle = (i * 30 - 90) * Math.PI / 180;
+        const isMain = i % 3 === 0;
+
+        const outerR = radius * 0.88;
+        const innerR = isMain ? radius * 0.78 : radius * 0.82;
+        const markerWidth = isMain ? 3 : 1.5;
+
+        const x1 = centerX + Math.cos(angle) * innerR;
+        const y1 = centerY + Math.sin(angle) * innerR;
+        const x2 = centerX + Math.cos(angle) * outerR;
+        const y2 = centerY + Math.sin(angle) * outerR;
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = isMain ? 'rgba(240, 240, 245, 0.8)' : 'rgba(240, 240, 245, 0.3)';
+        ctx.lineWidth = markerWidth;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+
+      ctx.font = `600 ${radius * 0.12}px 'Space Grotesk', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(240, 240, 245, 0.5)';
+
+      for (let i = 1; i <= 12; i++) {
+        const angle = (i * 30 - 90) * Math.PI / 180;
+        const numR = radius * 0.68;
+        const x = centerX + Math.cos(angle) * numR;
+        const y = centerY + Math.sin(angle) * numR;
+        ctx.fillText(i.toString(), x, y);
+      }
+    }
+
+    function drawHands() {
+      const now = new Date();
+
+      activeCountries.forEach((countryId, index) => {
+        const country = getCountryData(countryId);
+        if (!country) return;
+
+        const time = getTimeForOffset(now, country.offset);
+        const isHighlighted = activeCountry === countryId || hoveredCountry === countryId;
+        const opacity = activeCountry && !isHighlighted ? 0.3 : 1;
+
+        drawHand(time, country, opacity, isHighlighted, index);
+      });
+    }
+
+    function drawHand(time, country, opacity, isHighlighted, index) {
+      const hours = time.hours % 12;
+      const minutes = time.minutes;
+      const seconds = time.seconds;
+
+      const hourAngle = ((hours + minutes / 60 + seconds / 3600) * 30 - 90) * Math.PI / 180;
+
+      const lengthOffset = index * 0.02;
+      const handLength = radius * (0.42 + lengthOffset);
+      const handWidth = isHighlighted ? 5 : 4;
+
+      const x = centerX + Math.cos(hourAngle) * handLength;
+      const y = centerY + Math.sin(hourAngle) * handLength;
+
+      if (isHighlighted) {
+        ctx.save();
+        ctx.shadowColor = country.glowColor;
+        ctx.shadowBlur = 15;
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = country.color;
+      ctx.globalAlpha = opacity;
+      ctx.lineWidth = handWidth;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      const arrowSize = 7;
+      const arrowAngle = hourAngle + Math.PI;
+
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(
+        x + Math.cos(arrowAngle + 0.4) * arrowSize,
+        y + Math.sin(arrowAngle + 0.4) * arrowSize
+      );
+      ctx.moveTo(x, y);
+      ctx.lineTo(
+        x + Math.cos(arrowAngle - 0.4) * arrowSize,
+        y + Math.sin(arrowAngle - 0.4) * arrowSize
+      );
+      ctx.stroke();
+
+      if (isHighlighted) {
+        ctx.restore();
+      }
+
+      ctx.globalAlpha = 1;
+
+      if (isHighlighted) {
+        const labelX = centerX + Math.cos(hourAngle) * (handLength + 18);
+        const labelY = centerY + Math.sin(hourAngle) * (handLength + 18);
+
+        ctx.font = `500 ${radius * 0.07}px 'Space Grotesk', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = country.color;
+        ctx.fillText(country.name, labelX, labelY);
+      }
+    }
+
+    function drawCenter() {
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#1a1a24';
+      ctx.fill();
+      ctx.strokeStyle = '#3a3a4a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#f0f0f5';
+      ctx.fill();
+    }
+
+    function updateDigitalTimes() {
+      const now = new Date();
+
+      activeCountries.forEach(countryId => {
+        const country = getCountryData(countryId);
+        if (!country) return;
+
+        const time = getTimeForOffset(now, country.offset);
+        const element = document.getElementById(`time-${countryId}`);
+        if (element) {
+          element.textContent = formatTime(time);
+
+          if (activeCountry === countryId) {
+            element.style.color = country.color;
+          } else {
+            element.style.color = '';
+          }
+        }
+      });
+    }
+
+    // ============ Canvas Hover ============
+    function handleCanvasHover(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      const dist = Math.sqrt((x - centerX) ** 2 + (y - centerY) ** 2);
+      const innerRadius = radius * 0.15;
+      const outerRadius = radius * 0.85;
+
+      if (dist < innerRadius || dist > outerRadius) {
+        hoveredCountry = null;
+        tooltip.classList.remove('visible');
+        draw();
+        return;
+      }
+
+      const angle = Math.atan2(y - centerY, x - centerX);
+      const now = new Date();
+
+      let closestCountry = null;
+      let closestDiff = Infinity;
+
+      activeCountries.forEach(countryId => {
+        const country = getCountryData(countryId);
+        if (!country) return;
+
+        const time = getTimeForOffset(now, country.offset);
+        const hourAngle = ((time.hours % 12) + time.minutes / 60) * 30 - 90;
+        const hourRad = hourAngle * Math.PI / 180;
+
+        let angleDiff = Math.abs(normalizeAngle(angle) - normalizeAngle(hourRad));
+        if (angleDiff > Math.PI) angleDiff = 2 * Math.PI - angleDiff;
+
+        if (angleDiff < closestDiff && angleDiff < 0.35) {
+          closestDiff = angleDiff;
+          closestCountry = countryId;
+        }
+      });
+
+      if (closestCountry !== hoveredCountry) {
+        hoveredCountry = closestCountry;
+
+        if (hoveredCountry) {
+          const country = getCountryData(hoveredCountry);
+          const time = getTimeForOffset(now, country.offset);
+          tooltip.innerHTML = `<strong style="color:${country.color}">${country.name}</strong><br>${formatTime(time)}`;
+          tooltip.style.left = `${x + 15}px`;
+          tooltip.style.top = `${y - 10}px`;
+          tooltip.classList.add('visible');
+        } else {
+          tooltip.classList.remove('visible');
+        }
+
+        draw();
+      }
+    }
+
+    function normalizeAngle(angle) {
+      while (angle < 0) angle += 2 * Math.PI;
+      while (angle >= 2 * Math.PI) angle -= 2 * Math.PI;
+      return angle;
+    }
+
+    // ============ Animation Loop ============
+    function animate() {
+      draw();
+      updateDigitalTimes();
+      requestAnimationFrame(animate);
+    }
+
+    // ============ Start ============
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+
+</html>
