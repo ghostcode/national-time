@@ -61,7 +61,6 @@
       pointer-events: none;
     }
 
-    /* Fixed Add Button */
     .add-btn-fixed {
       position: fixed;
       top: 20px;
@@ -196,6 +195,13 @@
       font-weight: 500;
       letter-spacing: 0.06em;
       transition: color 0.3s ease;
+    }
+
+    .date-display {
+      font-size: 0.8125rem;
+      color: var(--muted);
+      margin-top: 4px;
+      letter-spacing: 0.02em;
     }
 
     .delete-btn {
@@ -536,6 +542,8 @@
       { hex: '#fb923c', rgba: 'rgba(251, 146, 60, 0.8)', glow: 'rgba(251, 146, 60, 0.3)' },
     ];
 
+    const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
     // ============ Available Timezones ============
     const AVAILABLE_TIMEZONES = [
       { id: 'china', name: '中国', city: '北京', offset: 8, label: 'UTC+8' },
@@ -562,7 +570,6 @@
     let activeCountries = ['china', 'usa-east', 'uk'];
     let activeCountry = null;
     let hoveredCountry = null;
-    let colorIndex = 0;
 
     let canvas = null;
     let ctx = null;
@@ -637,22 +644,18 @@
         }, 100);
       });
 
-      // Add button
       addBtn.addEventListener('click', openModal);
 
-      // Modal
       document.getElementById('modalClose').addEventListener('click', closeModal);
       modalOverlay.addEventListener('click', closeModal);
       searchInput.addEventListener('input', handleSearch);
 
-      // Keyboard
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && modal.classList.contains('open')) {
           closeModal();
         }
       });
 
-      // Canvas hover
       canvas.addEventListener('mousemove', handleCanvasHover);
       canvas.addEventListener('mouseleave', () => {
         hoveredCountry = null;
@@ -738,14 +741,14 @@
                 <div class="country-name">${country.name}</div>
                 <div class="timezone-label">${country.label} · ${country.city}时间</div>
               </div>
-              <div class="flex items-baseline">
-                <span class="digital-time mono" id="time-${countryId}">--:--:--</span>
+              <div class="text-right">
+                <div class="digital-time mono" id="time-${countryId}">--:--:--</div>
+                <div class="date-display" id="date-${countryId}">----年--月--日 周-</div>
               </div>
             </div>
           </div>
         `;
 
-        // Style the card::before
         const style = document.createElement('style');
         style.textContent = `
           .time-card[data-country="${countryId}"]::before {
@@ -757,7 +760,6 @@
         `;
         document.head.appendChild(style);
 
-        // Events
         card.addEventListener('click', (e) => {
           if (e.target.closest('.delete-btn')) return;
           handleCardClick(countryId);
@@ -844,13 +846,19 @@
     }
 
     // ============ Time Utilities ============
-    function getTimeForOffset(date, offset) {
-      const utc = date.getTime() + date.getTimezoneOffset() * 60000;
+    function getOffsetDate(offset) {
+      const now = new Date();
+      const utc = now.getTime(); // UTC milliseconds
       const targetTime = new Date(utc + offset * 3600000);
+      return targetTime;
+    }
+
+    function getTimeForOffset(offset) {
+      const d = getOffsetDate(offset);
       return {
-        hours: targetTime.getHours(),
-        minutes: targetTime.getMinutes(),
-        seconds: targetTime.getSeconds()
+        hours: d.getUTCHours(),
+        minutes: d.getUTCMinutes(),
+        seconds: d.getUTCSeconds()
       };
     }
 
@@ -858,6 +866,14 @@
       return [time.hours, time.minutes, time.seconds]
         .map(n => n.toString().padStart(2, '0'))
         .join(':');
+    }
+
+    function formatDate(date) {
+      const year = date.getUTCFullYear();
+      const month = date.getUTCMonth() + 1;
+      const day = date.getUTCDate();
+      const weekday = WEEKDAYS[date.getUTCDay()];
+      return `${year}年${month}月${day}日 ${weekday}`;
     }
 
     // ============ Drawing ============
@@ -935,13 +951,11 @@
     }
 
     function drawHands() {
-      const now = new Date();
-
       activeCountries.forEach((countryId, index) => {
         const country = getCountryData(countryId);
         if (!country) return;
 
-        const time = getTimeForOffset(now, country.offset);
+        const time = getTimeForOffset(country.offset);
         const isHighlighted = activeCountry === countryId || hoveredCountry === countryId;
         const opacity = activeCountry && !isHighlighted ? 0.3 : 1;
 
@@ -1028,22 +1042,27 @@
     }
 
     function updateDigitalTimes() {
-      const now = new Date();
-
       activeCountries.forEach(countryId => {
         const country = getCountryData(countryId);
         if (!country) return;
 
-        const time = getTimeForOffset(now, country.offset);
-        const element = document.getElementById(`time-${countryId}`);
-        if (element) {
-          element.textContent = formatTime(time);
+        const time = getTimeForOffset(country.offset);
+        const dateObj = getOffsetDate(country.offset);
 
+        const timeElement = document.getElementById(`time-${countryId}`);
+        const dateElement = document.getElementById(`date-${countryId}`);
+
+        if (timeElement) {
+          timeElement.textContent = formatTime(time);
           if (activeCountry === countryId) {
-            element.style.color = country.color;
+            timeElement.style.color = country.color;
           } else {
-            element.style.color = '';
+            timeElement.style.color = '';
           }
+        }
+
+        if (dateElement) {
+          dateElement.textContent = formatDate(dateObj);
         }
       });
     }
@@ -1066,7 +1085,6 @@
       }
 
       const angle = Math.atan2(y - centerY, x - centerX);
-      const now = new Date();
 
       let closestCountry = null;
       let closestDiff = Infinity;
@@ -1075,7 +1093,7 @@
         const country = getCountryData(countryId);
         if (!country) return;
 
-        const time = getTimeForOffset(now, country.offset);
+        const time = getTimeForOffset(country.offset);
         const hourAngle = ((time.hours % 12) + time.minutes / 60) * 30 - 90;
         const hourRad = hourAngle * Math.PI / 180;
 
@@ -1093,8 +1111,9 @@
 
         if (hoveredCountry) {
           const country = getCountryData(hoveredCountry);
-          const time = getTimeForOffset(now, country.offset);
-          tooltip.innerHTML = `<strong style="color:${country.color}">${country.name}</strong><br>${formatTime(time)}`;
+          const time = getTimeForOffset(country.offset);
+          const dateObj = getOffsetDate(country.offset);
+          tooltip.innerHTML = `<strong style="color:${country.color}">${country.name}</strong><br>${formatTime(time)}<br><span style="font-size:12px;opacity:0.8">${formatDate(dateObj)}</span>`;
           tooltip.style.left = `${x + 15}px`;
           tooltip.style.top = `${y - 10}px`;
           tooltip.classList.add('visible');
